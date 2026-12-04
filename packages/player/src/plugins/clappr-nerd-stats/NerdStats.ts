@@ -6,7 +6,7 @@ import {
   Container,
   Playback,
 } from '@clappr/core'
-import { reportError /* , trace */ } from '@gcorevideo/utils'
+import { reportError, trace } from '@gcorevideo/utils'
 import Mousetrap from 'mousetrap'
 import assert from 'assert'
 
@@ -18,26 +18,35 @@ import {
 import { newMetrics as newBaseMetrics } from '../clappr-stats/utils.js'
 import Formatter from './formatter.js'
 import {
-  clearSpeedTestResults,
   configureSpeedTest,
-  drawSpeedTestResults,
   initSpeedTest,
   startSpeedtest,
   stopSpeedtest,
 } from './speedtest/index.js'
-import { SpeedtestMetrics } from './speedtest/types.js'
+import {
+  type Server,
+  ServerSelector,
+  ServerSelectorStrategy,
+  SpeedtestMetrics,
+} from './speedtest/types.js'
 import { PlaybackType } from '../../types.js'
+import { BottomGear, GearEvents } from '../bottom-gear/BottomGear.js'
+import {
+  PlaybackRate,
+  PlaybackRateEvents,
+} from '../playback-rate/PlaybackRate.js'
+import { LiveMetrics, PlaybackEvents } from '../../playback/types.js'
+import {
+  drawSpeedTestResults,
+  drawSummary,
+  getDownloadQuality,
+  getPingQuality,
+} from './utils.js'
 
 import '../../../assets/clappr-nerd-stats/clappr-nerd-stats.scss'
 import pluginHtml from '../../../assets/clappr-nerd-stats/clappr-nerd-stats.ejs'
 import buttonHtml from '../../../assets/clappr-nerd-stats/button.ejs'
 import statsIcon from '../../../assets/icons/new/stats.svg'
-import { BottomGear, GearEvents } from '../bottom-gear/BottomGear.js'
-import { PlaybackRate, PlaybackRateEvents } from '../playback-rate/PlaybackRate.js'
-import { LiveMetrics, PlaybackEvents } from '../../playback/types.js'
-import { drawSummary, getPingQuality } from './utils.js'
-import { getDownloadQuality } from './utils.js'
-import { trace } from '@gcorevideo/utils'
 
 const PLAYBACK_NAMES: Record<string, string> = {
   dash: 'DASH.js',
@@ -62,7 +71,25 @@ type Metrics = PerfMetrics & {
   }
 }
 
+/**
+ * Settings for the NerdStats plugin.
+ * @beta
+ * @remarks
+ * Options:
+ * - `shortcut` - an array of keyboard shortcuts to toggle the NerdStats overlay.
+ * - `iconPosition` - the position of the plugin icon in the player UI.
+ * - `speedTestServers` - a list of servers to be used for speed testing.
+ *    If not provided, speedtest will be disabled.
+ */
+export type ClapprNerdStatsSettings = {
+  shortcut?: string[]
+  iconPosition?: IconPosition
+  speedTestServers?: Server[]
+}
+
 const T = 'plugins.nerd_stats'
+
+const SAMPLE_SET_SIZE = 5
 
 /**
  * `PLUGIN` that displays useful statistics regarding the playback as well as the network quality estimation.
@@ -88,6 +115,8 @@ export class NerdStats extends UICorePlugin {
     ping: 0,
     jitter: 0,
   }
+
+  private speedtestSamples: number[] = []
 
   private metrics: Metrics = newMetrics()
 
@@ -168,12 +197,20 @@ export class NerdStats extends UICorePlugin {
     ]
     this.iconPosition =
       core.options.clapprNerdStats?.iconPosition ?? 'bottom-right'
-    this.speedtestMetrics = {
-      connectionSpeed: 0,
-      ping: 0,
-      jitter: 0,
+    const servers = core.options.clapprNerdStats?.speedTestServers
+    if (servers && servers.length) {
+      const myInfoUrl = core.options.clapprNerdStats?.speedTestMyInfoUrl
+      const defaultCountry =
+        core.options.clapprNerdStats?.speedTestDefaultCountry ?? ''
+      const selector: ServerSelector = myInfoUrl
+        ? {
+            strategy: ServerSelectorStrategy.LocateClient,
+            myInfoUrl: String(myInfoUrl),
+            defaultCountry: String(defaultCountry),
+          }
+        : { strategy: ServerSelectorStrategy.SelectAny }
+      configureSpeedTest(servers, selector)
     }
-    configureSpeedTest(core.options.clapprNerdStats?.speedTestServers ?? [])
   }
 
   /**
@@ -230,12 +267,22 @@ export class NerdStats extends UICorePlugin {
       .text(PLAYBACK_NAMES[this.core.activePlayback.name] ?? '-')
     this.core.activeContainer.$el.append(this.$el)
 
-    const playbackRate = this.core.getPlugin('playback_rate') as PlaybackRate | null
+    const playbackRate = this.core.getPlugin(
+      'playback_rate',
+    ) as PlaybackRate | null
     if (playbackRate) {
-      this.listenTo(playbackRate, PlaybackRateEvents.CATCHUP_STATE_CHANGED, this.onCatchupStateChanged)
+      this.listenTo(
+        playbackRate,
+        PlaybackRateEvents.CATCHUP_STATE_CHANGED,
+        this.onCatchupStateChanged,
+      )
     }
 
-    this.listenTo(this.core.activePlayback, PlaybackEvents.LIVE_METRICS, this.onLiveMetrics)
+    this.listenTo(
+      this.core.activePlayback,
+      PlaybackEvents.LIVE_METRICS,
+      this.onLiveMetrics,
+    )
   }
 
   /**
@@ -262,7 +309,30 @@ export class NerdStats extends UICorePlugin {
     this.statsBoxElem.scrollTop(this.statsBoxElem?.scrollTop())
     this.open = true
 
-    initSpeedTest(this.speedtestMetrics)
+    initSpeedTest(
+      (data: SpeedtestMetrics) => {
+        this.speedtestMetrics = data
+        trace(`${T} speedtest callback`, {
+          data,
+        })
+        this.metrics.custom.connectionSpeed = data.connectionSpeed
+        this.metrics.custom.ping = data.ping
+        this.metrics.custom.jitter = data.jitter
+        if (data.connectionSpeed) {
+          this.speedtestSamples.push(data.connectionSpeed)
+          if (this.speedtestSamples.length > SAMPLE_SET_SIZE) {
+            this.speedtestSamples.shift()
+          }
+        }
+        this.showSpeedTestMetrics()
+      },
+      (aborted: boolean) => {
+        trace(`${T} speedtest ended`, {
+          aborted,
+        })
+        this.onSpeedTestEnd(aborted)
+      },
+    )
       .then(() => {
         startSpeedtest()
       })
@@ -271,7 +341,7 @@ export class NerdStats extends UICorePlugin {
         trace(`${T} speedtest error`, {
           error: e,
         })
-        this.disable()
+        this.disableSpeedTest()
       })
   }
 
@@ -301,13 +371,6 @@ export class NerdStats extends UICorePlugin {
   }
 
   private estimateQuality() {
-    const videoQualityNames = [
-      'SD (480p)',
-      'HD (720p)',
-      'Full HD (1080p)',
-      '2K (1440p)',
-      '4K (2160p)',
-    ]
     const { connectionSpeed, ping } = this.speedtestMetrics
 
     if (!connectionSpeed || !ping) {
@@ -316,17 +379,7 @@ export class NerdStats extends UICorePlugin {
       this.metrics.custom.liveQuality = calculatingText
       return
     }
-
-    const downloadQuality = getDownloadQuality(connectionSpeed)
-    const pingQuality = getPingQuality(ping)
-    const liveQuality = Math.min(downloadQuality, pingQuality)
-
-    const prefix = 'Optimal for '
-
-    this.metrics.custom.vodQuality =
-      prefix + videoQualityNames[downloadQuality - 1]
-    this.metrics.custom.liveQuality =
-      prefix + videoQualityNames[liveQuality - 1]
+    this.showSpeedTestMetricsLables(true)
   }
 
   private safeUpdateMetrics(metrics: PerfMetrics) {
@@ -413,24 +466,39 @@ export class NerdStats extends UICorePlugin {
       .text(Formatter.formatFps(this.metrics.counters.fps))
 
     this.setStatsBoxSize()
-    drawSpeedTestResults()
-    this.updateEstimatedQuality()
 
     if (!this.open) {
       this.hide()
     }
   }
 
+  private updateSpeedtestResults() {
+    this.drawSpeedTestResults()
+    this.updateEstimatedQuality()
+  }
+
   private updateCustomMetrics() {
     this.$el
       .find('#nerd-stats-dl-text')
-      .text(this.metrics.custom.connectionSpeed.toFixed(2))
+      .text(
+        this.metrics.custom.connectionSpeed
+          ? this.metrics.custom.connectionSpeed.toFixed(2)
+          : this.core.i18n.t('stats._'),
+      )
     this.$el
       .find('#nerd-stats-ping-text')
-      .text(this.metrics.custom.ping.toFixed(2))
+      .text(
+        this.metrics.custom.ping
+          ? this.metrics.custom.ping.toFixed(2)
+          : this.core.i18n.t('stats._'),
+      )
     this.$el
       .find('#nerd-stats-jitter-text')
-      .text(this.metrics.custom.jitter.toFixed(2))
+      .text(
+        this.metrics.custom.jitter
+          ? this.metrics.custom.jitter.toFixed(2)
+          : this.core.i18n.t('stats._'),
+      )
   }
 
   private updateEstimatedQuality() {
@@ -509,15 +577,21 @@ export class NerdStats extends UICorePlugin {
     stopSpeedtest()
     setTimeout(() => {
       this.clearSpeedtestMetrics()
-      clearSpeedTestResults()
-      drawSpeedTestResults()
+      this.clearSpeedTestResults()
+      this.updateSpeedtestResults()
     }, 200)
     setTimeout(() => {
       startSpeedtest()
     }, 800)
   }
 
-  private onCatchupStateChanged({ active, rate }: { active: boolean; rate: number }) {
+  private onCatchupStateChanged({
+    active,
+    rate,
+  }: {
+    active: boolean
+    rate: number
+  }) {
     this.catchupRate = active ? rate : null
     this.updateCatchupRateRow()
   }
@@ -526,7 +600,9 @@ export class NerdStats extends UICorePlugin {
     const row = this.$el.find('#nerd-stats-catchup-rate-row')
     if (this.catchupRate !== null) {
       row.show()
-      this.$el.find('#nerd-stats-catchup-rate').text(`${this.catchupRate.toFixed(2)}×`)
+      this.$el
+        .find('#nerd-stats-catchup-rate')
+        .text(`${this.catchupRate.toFixed(2)}×`)
     } else {
       row.hide()
     }
@@ -544,16 +620,24 @@ export class NerdStats extends UICorePlugin {
     }
     const latencyRow = this.$el.find('#nerd-stats-live-latency-row')
     latencyRow.show()
-    this.$el.find('#nerd-stats-live-latency').text(`${m.liveLatency.toFixed(2)} s`)
-    this.$el.find('#nerd-stats-target-latency').text(`${m.targetLatency.toFixed(2)} s`)
+    this.$el
+      .find('#nerd-stats-live-latency')
+      .text(`${m.liveLatency.toFixed(2)} s`)
+    this.$el
+      .find('#nerd-stats-target-latency')
+      .text(`${m.targetLatency.toFixed(2)} s`)
 
     const driftRow = this.$el.find('#nerd-stats-segment-drift-row')
     if (m.segmentDrift !== undefined && m.accumulatedDrift !== undefined) {
       driftRow.show()
       const sign = m.segmentDrift >= 0 ? '+' : ''
-      this.$el.find('#nerd-stats-segment-drift').text(`${sign}${m.segmentDrift.toFixed(3)} s`)
+      this.$el
+        .find('#nerd-stats-segment-drift')
+        .text(`${sign}${m.segmentDrift.toFixed(3)} s`)
       const accSign = m.accumulatedDrift >= 0 ? '+' : ''
-      this.$el.find('#nerd-stats-accumulated-drift').text(`${accSign}${m.accumulatedDrift.toFixed(2)} s`)
+      this.$el
+        .find('#nerd-stats-accumulated-drift')
+        .text(`${accSign}${m.accumulatedDrift.toFixed(2)} s`)
     } else {
       driftRow.hide()
     }
@@ -568,6 +652,75 @@ export class NerdStats extends UICorePlugin {
       default:
         return '-'
     }
+  }
+
+  private disableSpeedTest() {
+    this.showSpeedTestMetricsLables(false)
+
+    this.showSpeedTestMetrics()
+
+    this.$el.find('#nerd-stats-ping-text', this.core.i18n.t('stats.no_data'))
+    this.$el.find('#nerd-stats-jitter-text', this.core.i18n.t('stats.no_data'))
+  }
+
+  private showSpeedTestMetricsLables(available: boolean) {
+    if (available) {
+      const { connectionSpeed, ping } = this.speedtestMetrics
+      const videoQualityNames = [
+        'SD (480p)',
+        'HD (720p)',
+        'Full HD (1080p)',
+        '2K (1440p)',
+        '4K (2160p)',
+      ]
+      const downloadQuality = getDownloadQuality(connectionSpeed)
+      const pingQuality = getPingQuality(ping)
+      const liveQuality = Math.min(downloadQuality, pingQuality)
+
+      const prefix = 'Optimal for '
+
+      this.metrics.custom.vodQuality =
+        prefix + videoQualityNames[downloadQuality - 1]
+      this.metrics.custom.liveQuality =
+        prefix + videoQualityNames[liveQuality - 1]
+    } else {
+      const naText = this.core.i18n.t('stats.no_data')
+      this.metrics.custom.vodQuality = naText
+      this.metrics.custom.liveQuality = naText
+      this.$el
+        .find('#nerd-stats-quality-vod-text')
+        .html(this.metrics.custom.vodQuality)
+      this.$el
+        .find('#nerd-stats-quality-live-text')
+        .html(this.metrics.custom.liveQuality)
+    }
+  }
+
+  private drawSpeedTestResults() {
+    drawSpeedTestResults(
+      this.$el.find('#nerd-stats-speed-test-canvas')[0],
+      SAMPLE_SET_SIZE,
+      this.speedtestSamples,
+    )
+  }
+
+  private showSpeedTestMetrics() {
+    drawSummary(
+      this.speedtestMetrics,
+      this.$el.find('#nerd-stats-quality-vod'),
+      this.$el.find('#nerd-stats-quality-live'),
+    )
+    this.drawSpeedTestResults()
+  }
+
+  private onSpeedTestEnd(aborted: boolean) {
+    if (aborted) {
+      this.disableSpeedTest()
+    }
+  }
+
+  private clearSpeedTestResults() {
+    this.speedtestSamples.splice(0, this.speedtestSamples.length)
   }
 }
 

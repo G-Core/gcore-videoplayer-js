@@ -34,7 +34,7 @@
             </li>
             <li>
                 <%= i18n.t('stats.connection_speed') %>
-                <div><span id="nerd-stats-dl-text"><%- custom.connectionSpeed %></span> <%= i18n.t('mbps') %></div>
+                <div><span id="nerd-stats-dl-text"><%- custom.connectionSpeed %></span> <span id="nerd-stats-dl-unit"><%= i18n.t('mbps') %></span></div>
             </li>
             <li class="canvas-wrapper">
                 <canvas id="nerd-stats-speed-test-canvas" width="190" height="20"></canvas>

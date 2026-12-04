@@ -20,9 +20,9 @@ const RETRY_DELAY_BLUR = 500
 
 const VERSION = '0.0.1'
 
-type SyncFn = (cb: () => void) => void
+type SyncFn = (cb: VoidFunction) => void
 
-function noSync(cb: () => void) {
+function noSync(cb: VoidFunction) {
   queueMicrotask(cb)
 }
 

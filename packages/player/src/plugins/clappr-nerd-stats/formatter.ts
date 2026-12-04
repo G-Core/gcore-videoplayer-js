@@ -126,28 +126,41 @@ export default class Formatter {
   }
 
   static formatVolume(volume: number): string {
-    return humanFormat(volume, metricTemplates.volume)
+    return safeFormat(volume, (v) => humanFormat(v, metricTemplates.volume))
   }
 
   static formatTime(time: number): string {
-    return humanFormat(time, {
-      scale: timeScale,
-    })
+    return safeFormat(time, (v) =>
+      humanFormat(v, {
+        scale: timeScale,
+      }),
+    )
   }
 
   static formatFps(fps: number): string {
-    return humanFormat(fps, metricTemplates.fps)
+    return safeFormat(fps, (v) => humanFormat(v, metricTemplates.fps))
   }
 
   static formatPercentage(percentage: number): string {
-    return humanFormat(percentage, {
-      scale: percentScale,
-    })
+    return safeFormat(percentage, (v) =>
+      humanFormat(v, {
+        scale: percentScale,
+      }),
+    )
   }
 
   static formatBitrate(bitrate: number): string {
-    return humanFormat(bitrate, {
-      unit: 'bps',
-    })
+    return safeFormat(bitrate, (v) =>
+      humanFormat(v, {
+        unit: 'bps',
+      }),
+    )
   }
+}
+
+function safeFormat(value: any, fn: (v: number) => string): string {
+  if (typeof value === 'number' && !isNaN(value)) {
+    return fn(value)
+  }
+  return String(value)
 }
