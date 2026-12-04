@@ -38,9 +38,9 @@ export class Kibo {
     const unloader = () => {
       unregisterEvent(this.element, 'keydown', this.downHandler)
       unregisterEvent(this.element, 'keyup', this.upHandler)
-      unregisterEvent(window, 'unload', unloader)
+      unregisterEvent(window, 'unload', unloader) // TODO pagehide
     }
-    registerEvent(window, 'unload', unloader)
+    registerEvent(window, 'unload', unloader) // TODO pagehide
   }
 
   private handler(upOrDown: UpDown = 'up') {
