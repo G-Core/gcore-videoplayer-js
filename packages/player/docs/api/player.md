@@ -734,6 +734,17 @@ Description
 </th></tr></thead>
 <tbody><tr><td>
 
+[ClapprNerdStatsSettings](./player.clapprnerdstatssettings.md)
+
+
+</td><td>
+
+**_(BETA)_** Settings for the NerdStats plugin.
+
+
+</td></tr>
+<tr><td>
+
 [ClapprStatsBitrateTrack](./player.clapprstatsbitratetrack.md)
 
 
