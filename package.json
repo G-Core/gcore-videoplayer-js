@@ -19,7 +19,7 @@
   "homepage": "https://github.com/G-Core/gcore-videoplayer-js#readme",
   "devDependencies": {
     "husky": "^9.1.7",
-    "oxlint": "^1.96.0",
-    "prettier": "^3.10.1"
+    "prettier": "^3.10.2",
+    "oxlint": "^1.96.0"
   }
 }
