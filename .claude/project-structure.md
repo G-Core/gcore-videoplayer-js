@@ -4,5 +4,5 @@ Project is divident into separate packages:
 * utils - resusable utilities -> https://www.npmjs.com/package/@gcorevideo/utils
   The utils are used in the Gcore videoplayer and WebRTC client, and might be used by the client apps
 
-Project root dependencies specify common development tools: oxlint, prettier, husky, and license-checker.
+Project root dependencies specify common development tools: oxlint, prettier, and husky.
 They are used in pre-commit hooks.
