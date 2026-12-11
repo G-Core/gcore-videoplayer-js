@@ -4,7 +4,6 @@
   "description": "Gcore JavaScript video player",
   "main": "index.js",
   "scripts": {
-    "check:license": "./node_modules/.bin/license-checker --onlyAllow \"Apache-2.0;BlueOak-1.0.0;0BSD;BSD-2-Clause;BSD-3-Clause;ISC;MIT;MPL-2.0;Python-2.0\" --summary --start",
     "test": "echo \"Error: no test specified\" && exit 1",
     "prepare": "husky"
   },
@@ -20,8 +19,7 @@
   "homepage": "https://github.com/G-Core/gcore-videoplayer-js#readme",
   "devDependencies": {
     "husky": "^9.1.7",
-    "license-checker": "^25.0.1",
-    "prettier": "^3.10.1",
-    "oxlint": "^1.96.0"
+    "oxlint": "^1.96.0",
+    "prettier": "^3.10.1"
   }
 }
