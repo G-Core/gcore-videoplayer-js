@@ -3,12 +3,14 @@ import {
   CorePlugin,
   type Core as ClapprCore,
 } from '@clappr/core'
-import { type PlaybackError, PlaybackErrorCode } from '../../playback.types.js'
-import { type PlayerMediaSourceDesc } from '../../types.js'
-import { trace } from '@gcorevideo/utils'
-import { SpinnerEvents } from '../spinner-three-bounce/SpinnerThreeBounce.js'
 
+import { trace } from '@gcorevideo/utils'
+
+import { type PlaybackError, PlaybackErrorCode } from '../../playback.types.js'
+import { type PlayerMediaSource, type PlayerMediaSourceDesc } from '../../types.js'
+import { SpinnerEvents } from '../spinner-three-bounce/SpinnerThreeBounce.js'
 import { CLAPPR_VERSION } from '../../build.js'
+import { wrapSource } from '../../utils/mediaSources.js';
 
 const T = 'plugins.source_controller'
 
@@ -110,7 +112,13 @@ export class SourceController extends CorePlugin {
    */
   constructor(core: ClapprCore) {
     super(core)
-    this.sourcesList = this.core.options.sources
+    trace(`${T} ctor`, {
+      source: this.core.options.source,
+      sources: this.core.options.sources,
+    })
+    this.sourcesList = this.core.options.sources.map(
+      (s: PlayerMediaSource) => wrapSource(s)
+    )
     if (this.core.options.source !== undefined) {
       // prevent Clappr from loading all sources simultaneously
       this.core.options.sources = [this.core.options.source]
