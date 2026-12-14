@@ -20,6 +20,6 @@
   "devDependencies": {
     "husky": "^9.1.7",
     "prettier": "^3.10.2",
-    "oxlint": "^1.96.0"
+    "oxlint": "^1.97.0"
   }
 }
