@@ -33,6 +33,7 @@ import {
   TimeValue,
 } from '../../playback.types.js'
 import { isDashSource } from '../../utils/mediaSources.js'
+import { toFiniteNumber } from '../../utils/numeric.js'
 import { BasePlayback } from '../BasePlayback.js'
 import { LiveMetrics, PlaybackEvents, VTTCueInfo } from '../types.js'
 import { AudioTrack } from '@clappr/core/types/base/playback/playback.js'
@@ -949,8 +950,11 @@ export default class DashPlayback extends BasePlayback {
       return {
         level: level.index,
         bitrate: level.bitrateInKbit * 1000,
-        width: level.width,
-        height: level.height,
+        // width/height come from the parsed DASH manifest and are not
+        // guaranteed to be numeric: coerce to prevent a malformed
+        // manifest value from reaching the UI layer as a raw string.
+        width: toFiniteNumber(level.width),
+        height: toFiniteNumber(level.height),
         codec: level.codecs || undefined,
       }
     })

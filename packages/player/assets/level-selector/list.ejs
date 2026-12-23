@@ -29,7 +29,7 @@
                 aria-disabled="<%- disabled %>"
                 aria-checked="<%- checked %>"
                 role="menuitemradio"
-                id="level_selector_<%= item.width > item.height ? item.height : item.width %>"
+                id="level_selector_<%- item.width > item.height ? item.height : item.width %>"
             >
                 <span class="check-icon"><%= checkIcon %></span>
                 <%- labels[i] %>
