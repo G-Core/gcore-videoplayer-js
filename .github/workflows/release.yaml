@@ -28,8 +28,14 @@ jobs:
     with:
       version: ${{ inputs.version || github.ref_name }}
       dry_run: ${{ inputs.skip_npm || false }}
-  cdn:
+  wait_for_npm:
     needs: npm
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for NPM propagation
+        run: sleep 300
+  cdn:
+    needs: [npm, wait_for_npm]
     uses: ./.github/workflows/publish.yaml
     secrets: inherit
     with:
