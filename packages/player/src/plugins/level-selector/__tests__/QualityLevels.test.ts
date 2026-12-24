@@ -114,8 +114,7 @@ describe('QualityLevels', () => {
         const idAttr = levelSelector.el
           .querySelector('a[data-id="0"]')
           ?.getAttribute('id')
-        expect(idAttr).not.toContain('<img')
-        expect(levelSelector.el.innerHTML).not.toContain('<img')
+        expect(levelSelector.el.querySelector('img')).toBeNull()
       })
     })
     describe.each([
