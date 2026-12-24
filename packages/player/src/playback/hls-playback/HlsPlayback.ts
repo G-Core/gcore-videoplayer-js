@@ -31,6 +31,7 @@ import { PlaybackType } from '../../types.js'
 import { isHlsSource } from '../../utils/mediaSources.js'
 import { TimerId } from '../../utils/types.js'
 import { BasePlayback } from '../BasePlayback.js'
+import { toFiniteNumber } from '../../utils/numeric.js'
 
 import { CLAPPR_VERSION } from '../../build.js'
 import { AudioTrack } from '@clappr/core/types/base/playback/playback.js'
@@ -924,8 +925,11 @@ export default class HlsPlayback extends BasePlayback {
     assert.ok(this._hls, 'HLS.js is not initialized')
     this._levels = this._hls.levels.map((level, index) => ({
       level: index,
-      width: level.width,
-      height: level.height,
+      // width/height come from the parsed HLS manifest and are not
+      // guaranteed to be numeric: coerce to prevent a malformed
+      // manifest value from reaching the UI layer as a raw string.
+      width: toFiniteNumber(level.width),
+      height: toFiniteNumber(level.height),
       bitrate: level.bitrate,
       codec: level.videoCodec,
     }))
@@ -1124,8 +1128,11 @@ export default class HlsPlayback extends BasePlayback {
       currentLevel.height >= 720 || currentLevel.bitrate / 1000 >= 2000
     this.trigger(Events.PLAYBACK_HIGHDEFINITIONUPDATE, this.highDefinition)
     this.trigger(Events.PLAYBACK_BITRATE, {
-      height: currentLevel.height,
-      width: currentLevel.width,
+      // width/height come from the parsed HLS manifest and are not
+      // guaranteed to be numeric; this event is public API that consumers
+      // may render directly, so coerce here too (see _fillLevels above).
+      height: toFiniteNumber(currentLevel.height),
+      width: toFiniteNumber(currentLevel.width),
       bitrate: currentLevel.bitrate,
       level: data.level,
       codec: currentLevel.videoCodec,

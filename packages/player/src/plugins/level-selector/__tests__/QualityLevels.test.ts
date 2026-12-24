@@ -73,6 +73,51 @@ describe('QualityLevels', () => {
         ).toMatchQualityLevelLabel('auto')
       })
     })
+    describe('ICM-54051 regression: non-numeric manifest width/height', () => {
+      // A crafted DASH/HLS manifest can yield a non-numeric width/height
+      // (dash.js only converts attribute values matching its numeric regex).
+      // Rendering that value unescaped in list.ejs allowed attribute
+      // breakout + HTML/JS injection. Guard both that the template escapes
+      // it and that it renders as a harmless literal, not executable markup.
+      // shouldRender() only renders the dropdown when there are 2+ levels
+      // to choose from, so a benign second level is included to exercise
+      // the actual render path.
+      const MALICIOUS_LEVELS = [
+        {
+          level: 0,
+          height: 1,
+          width: '0"><img src=x onerror="window.__xss=1">',
+          bitrate: 300000,
+        },
+        {
+          level: 1,
+          height: 720,
+          width: 1280,
+          bitrate: 150000,
+        },
+      ]
+      beforeEach(() => {
+        core.emit(Events.CORE_READY)
+        core.emit(Events.CORE_ACTIVE_CONTAINER_CHANGED)
+        bottomGear.trigger(GearEvents.RENDERED)
+        core.activePlayback.emit(
+          Events.PLAYBACK_LEVELS_AVAILABLE,
+          MALICIOUS_LEVELS,
+        )
+      })
+      it('should not inject an executable <img> element', () => {
+        expect(
+          levelSelector.$el.find('#level-selector-menu img'),
+        ).toHaveLength(0)
+      })
+      it('should not break out of the id attribute', () => {
+        const idAttr = levelSelector.el
+          .querySelector('a[data-id="0"]')
+          ?.getAttribute('id')
+        expect(idAttr).not.toContain('<img')
+        expect(levelSelector.el.innerHTML).not.toContain('<img')
+      })
+    })
     describe.each([
       ['auto', LEVELS, -1, 'auto'],
       ['standard label', LEVELS, 0, '360p LQ'],
