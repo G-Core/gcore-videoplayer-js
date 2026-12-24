@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Wait for NPM propagation
+        if: ${{ !inputs.skip_npm }}
         run: sleep 300
   cdn:
     needs: [npm, wait_for_npm]
