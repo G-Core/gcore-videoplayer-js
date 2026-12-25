@@ -243,12 +243,18 @@ export class AudioTracks extends UICorePlugin {
   }
 
   private trackElement(id?: string): ZeptoResult {
-    return (
-      this.$(
-        '#gplayer-audiotracks-menu a' +
-          (id !== undefined ? `[data-item="${id}"]` : ''),
-      ) as ZeptoResult
-    ).parent()
+    const links = this.$('#gplayer-audiotracks-menu a') as ZeptoResult
+    if (id === undefined) {
+      return links.parent()
+    }
+    // The id comes from the media source and can contain any characters,
+    // so compare the values rather than build a selector from it
+    return links
+      .filter(function (this: HTMLElement) {
+        // Zepto passes the element as `this` only
+        return this.dataset.item === String(id)
+      })
+      .parent()
   }
 
   private getTitle(): string {

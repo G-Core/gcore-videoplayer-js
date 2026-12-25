@@ -216,6 +216,41 @@ describe('AudioTracks', () => {
       expect(links.length).toBe(2)
       expect(links.eq(1).attr('data-item')).toBe(ID_PAYLOAD)
     })
+    it('should render, mount and highlight a current track with a malicious id', () => {
+      mediaControl.slot.mockClear()
+      emitTracksAvailable(core, [MALICIOUS_TRACKS[1], TRACKS[0]])
+      const current = audioTracks.$el.find('#gplayer-audiotracks-menu li.current')
+      expect(current.length).toBe(1)
+      expect(current.find('a').attr('data-item')).toBe(ID_PAYLOAD)
+      expect(current.find('a').attr('aria-checked')).toBe('true')
+      expect(audioTracks.el.querySelectorAll('img').length).toBe(0)
+      expect(mediaControl.slot).toHaveBeenCalledWith(
+        'audiotracks',
+        audioTracks.$el,
+      )
+    })
+    describe.each([
+      ['label', { id: '2', label: PAYLOAD, language: 'en', track: {} }],
+      // the language is displayed when the track has no label
+      ['language', { id: '2', label: '', language: PAYLOAD, track: {} }],
+    ])('when the payload is in the %s of the current track', (_, track) => {
+      const expectLiteralText = () => {
+        const button = audioTracks.$el.find('#gplayer-audiotracks-button-text')
+        const items = audioTracks.$el.find('#gplayer-audiotracks-menu li')
+        expect(audioTracks.el.querySelectorAll('img').length).toBe(0)
+        expect(button.text()).toBe(PAYLOAD)
+        expect(items.text()).toContain(PAYLOAD)
+      }
+      it('should render it as literal text initially', () => {
+        emitTracksAvailable(core, [track, TRACKS[0]])
+        expectLiteralText()
+      })
+      it('should render it as literal text after switching to the track', () => {
+        emitTracksAvailable(core, [TRACKS[0], track])
+        core.activeContainer.emit(Events.CONTAINER_AUDIO_CHANGED, track)
+        expectLiteralText()
+      })
+    })
   })
 
   describe('when container is clicked', () => {
