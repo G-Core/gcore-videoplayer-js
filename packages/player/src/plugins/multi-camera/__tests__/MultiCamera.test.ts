@@ -92,5 +92,26 @@ describe('MultiCamera', () => {
         ID_PAYLOAD,
       )
     })
+    it.each([
+      ['title', 'img', 'alt'],
+      ['live', '.multicamera-item', 'data-multicamera-selector-live'],
+    ])(
+      'should keep a malicious %s confined to its attribute value',
+      (field, selector, attribute) => {
+        const payload = '"><img src=x onerror=__xss_attr__()>'
+        const source = {
+          id: 1,
+          live: true,
+          title: 'Camera',
+          description: '',
+          screenshot: 'https://example.com/a.jpg',
+          source: 'https://example.com/a.m3u8',
+        }
+        const { plugin } = setup([source, { ...source, id: 2, [field]: payload }])
+        expect(plugin.el.querySelectorAll('[onerror]').length).toBe(0)
+        expect(plugin.el.querySelectorAll('img').length).toBe(2)
+        expect(plugin.$el.find(selector).eq(1).attr(attribute)).toBe(payload)
+      },
+    )
   })
 })

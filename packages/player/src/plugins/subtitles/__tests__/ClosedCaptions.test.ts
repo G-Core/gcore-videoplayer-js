@@ -566,6 +566,58 @@ describe('ClosedCaptions', () => {
       expect(line.find('img').length).toBe(0)
       expect(line.text()).toContain(CUE_PAYLOAD)
     })
+    it('should parse cue text with the WebVTT parser when it is available', () => {
+      const getCueAsHTML = vi.fn().mockImplementation(() => {
+        const fragment = document.createDocumentFragment()
+        fragment.appendChild(document.createTextNode('parsed cue'))
+        return fragment
+      })
+      const VTTCueMock = vi.fn().mockImplementation(function () {
+        return { getCueAsHTML }
+      })
+      vi.stubGlobal('VTTCue', VTTCueMock)
+      try {
+        core.activePlayback.oncueenter({ text: CUE_PAYLOAD })
+      } finally {
+        vi.unstubAllGlobals()
+      }
+      const line = core.activeContainer.$el.find('#gplayer-cc-line p')
+      expect(VTTCueMock).toHaveBeenCalledWith(0, 0, CUE_PAYLOAD)
+      expect(line.html()).toBe('parsed cue')
+    })
+    describe('when a native track with a malicious cue is selected', () => {
+      let track: any
+      beforeEach(() => {
+        // `&lt;img ...&gt;` in a VTT file is decoded by the WebVTT parser, so the
+        // text content of the resulting fragment is live markup if used as HTML
+        const cue = {
+          startTime: 0,
+          endTime: 5,
+          text: CUE_PAYLOAD,
+          getCueAsHTML: () => {
+            const fragment = document.createDocumentFragment()
+            fragment.appendChild(document.createTextNode(CUE_PAYLOAD))
+            return fragment
+          },
+        }
+        track = core.activePlayback.el.textTracks[0]
+        track.cues = [cue]
+        track.activeCues = [cue]
+        cc.$el.find('#gplayer-cc-menu li:nth-child(1) a').click()
+      })
+      it('should render the current cue as literal text', () => {
+        const line = core.activeContainer.$el.find('#gplayer-cc-line p')
+        expect(line.find('img').length).toBe(0)
+        expect(line.text()).toBe(CUE_PAYLOAD)
+      })
+      it('should render the cue as literal text on cue change', () => {
+        const line = core.activeContainer.$el.find('#gplayer-cc-line p')
+        line.empty()
+        track.oncuechange()
+        expect(line.find('img').length).toBe(0)
+        expect(line.text()).toBe(CUE_PAYLOAD)
+      })
+    })
   })
 })
 
